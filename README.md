@@ -37,7 +37,7 @@ The baseline is the existing Skill management workflow, with optional PM Server 
 
 Server features require explicit setup, runtime observation and a configured notification backend. ✅ refers to the manager-led workflow already in use; it does not promise fully unattended execution or every host/version combination. See the [full platform matrix](docs/platform-support.md).
 
-**Experimental additions:** the `0.1.0-rc.8` source includes Unreleased native CLI work. Shared local transactions and worker handoffs are separate from host integration; native continuation/message, strong-host manager handover and native workbench integration remain unavailable. Full unattended real-host delivery is still unverified. See the [CLI contract](docs/cli-contract.md).
+**Experimental additions:** the `0.1.0-rc.8` source includes Unreleased native CLI work. Shared local transactions and worker handoffs are separate from host integration; native continuation/message, and strong-host manager handover remain unavailable. Full unattended real-host delivery is still unverified. See the [CLI contract](docs/cli-contract.md).
 
 ## Preserve what you learn — in development
 
@@ -75,7 +75,7 @@ Monitoring runs independently of the browser page. Reminders do not automaticall
 
 [MIT License](LICENSE)
 
-The opt-in [deterministic local CLI](docs/cli-contract.md) provides schema discovery, local CSV transactions, consistent snapshots and bounded recovery on supported macOS filesystems. Host execution and workbench integration through this interface remain unavailable.
+The opt-in [deterministic local CLI](docs/cli-contract.md) provides schema discovery, local CSV transactions, consistent snapshots and bounded recovery on supported macOS filesystems. Compatible PM Server versions can display native snapshots read-only. Check `pm-server project capabilities` before registering.
 
 ### Verification tiers
 

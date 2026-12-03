@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+- Guide ledger selection before initialization when a Workbench is required. Existing project-files/1 ledgers can connect to compatible PM Server versions read-only.
+
 - Add bounded hourly GitHub issue acknowledgement and a persistent maintainer queue for Actions failures and PR approval attention.
 
 - Add bounded first-knowledge inventory during authorized manager initialization: explicit state inspection, enumerated source plans, source-bound initial entries and idempotent partial recovery. No automatic project scan or consent proof.

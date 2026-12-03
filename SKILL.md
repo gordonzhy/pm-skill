@@ -35,7 +35,7 @@ PM Skill 负责规划、派发、核验证据与验收，PM Server 提供统一�
 
 ## 先选短路径
 
-先核任务后端：**新项目以 `project-files/1` 本机 CLI 为首选入口**；明确需要既有18列CSV/HTML工作台的项目继续旧工具。已有项目沿用其后端，不自动迁移，也不混用两套写入。native CLI当前为macOS本地APFS、OS owner-attested协调，不登记真实AI经理身份、不自动派发宿主或连接PM Server。
+初始化前先核对任务后端和工作台需求。已有项目沿用其后端，不自动迁移或混用写入。新项目优先使用 `project-files/1`。若需要工作台，先运行 `pm-server project capabilities`；只有 PM Server 报告 `workbench["project-files/1"] = "read-only"` 时，才引导用户在初始化后通过 `pm-server project request --repo <仓库>` 或工作台设置连接。若当前 Server 缺少此能力，立即使用工作台可选旧18列后端；若原生账本也是必需条件，向用户说明须升级到兼容 Server，过渡期间使用 `pm-cli snapshot`。已初始化的原生账本升级 Server 后直接登记。原生写入需 macOS 本地 APFS，工作台只读展示，宿主派发和后台任务监测另行考虑。
 
 - **native 新建/规划/查询：** 先运行 `node <Skill>/scripts/pm-cli.mjs help`、`capability inspect`、`schema`；以实际 `local-command` / `local-query` 能力为准。新建用 `project init` → `work create`；调整规划用 `work amend` / `work dependencies`；查询用 `snapshot`（请求显式指定projection=summary，确需本机详情再指定private-local）。`input validate` / `plan`仅校验/展示合同，不授权或执行。JSON请求、CAS与幂等键见[入门短流程](docs/getting-started.zh-CN.md#本机cli常用短流程)。
 - **native 本机交接/经理处理：** 登记 `worker dispatch register` 后用 `pm-worker finish --config <私有配置>` 持久publish；经理 `worker reconcile` → `worker handoff inspect` → `worker handoff consume` → `worker handoff dispose`。必须以精确event、epoch和实际证据提交受控请求，先读[可运行示例](examples/local-worker-walkthrough.mjs)及[worker契约](docs/cli-contract.zh-CN.md#私有本机执行交接)。consume不消责；有期限检查点仍open，业务处置需要相关实际收据。不要改用另一个未实现的跨项目 `handoff publish`。
@@ -51,7 +51,7 @@ PM Skill 负责规划、派发、核验证据与验收，PM Server 提供统一�
 
 `<Skill>` 是本包实际目录，`<仓库>` 是目标仓库真实根目录；命令中的占位符须替换。非标准后端先核 [项目契约](references/project-contract.md)，不能直接套用固定 `TASKS.csv` 写入脚本。
 
-新项目使用 `project-files/1` 本地接口时，先读 [CLI 契约](docs/cli-contract.zh-CN.md) 并核运行时能力清单。该接口与上述既有格式分开，不自动迁移；不要对其已初始化目录运行旧写入脚本或手工同步 CSV/正文。只调用已实现的结构化命令，未提供的宿主、验收与工作台能力保持不可用。
+新项目使用 `project-files/1` 本地接口时，先读 [CLI 契约](docs/cli-contract.zh-CN.md) 并核运行时能力清单。该接口与上述既有格式分开，不自动迁移；不要对其已初始化目录运行旧写入脚本或手工同步 CSV/正文。只调用已实现的结构化命令。原生工作台的可用性以安装的 PM Server 能力和实际登记结果为准。
 
 旧18列后端明确接管包含创建必要管理结构的授权，不要求用户另说“初始化”。缺少账本、目录名称或管理工作区定位不构成跳过理由；具体仓库约定与本轮明确指令合并判断，只有无法消解的实际冲突才请用户决定。维护记录不能替代正式经理路由登记，服务健康不能替代接管成功。初始化只建立控制面，不生成示例业务任务、不恢复暂停任务、不派发工作。
 

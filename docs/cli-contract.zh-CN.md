@@ -44,7 +44,7 @@ Git index 重写支持 SHA-1、完整 index v2/v3 和 cache-tree 扩展；保留
 
 非零不等于此前没有提交；unknown（11）优先于 recovery（12）、阻断（20–26/70）、待效果（10）和成功（0）。相同 key/摘要从版本化审计先查原语义收据，不因旧 CAS 或缓存丢失重复操作；相同 key 改输入拒绝。CLI 的本地成功不代表真实宿主运行、专业验收或远端停止。
 
-默认 stdin CLI 不建立宿主身份或调用宿主；实验性进程内 profile 见下文，工作台接入仍不可用。`node --test scripts/pm-cli.test.mjs scripts/file-store.test.mjs` 区分实际强杀/权限错误和注入 IO 故障，不执行物理断电、正式安装或真实数据迁移。`.pm-local/` 和外部锁身份是私有恢复证据，不是可分享文档或可随意删除的缓存。
+默认 stdin CLI 不建立宿主身份或调用宿主；实验性进程内 profile 见下文。兼容的 PM Server 可作为独立只读客户端查询快照；用 `pm-server project capabilities` 确认支持。`node --test scripts/pm-cli.test.mjs scripts/file-store.test.mjs` 区分实际强杀/权限错误和注入 IO 故障，不执行物理断电、正式安装或真实数据迁移。`.pm-local/` 和外部锁身份是私有恢复证据，不是可分享文档或可随意删除的缓存。
 
 ## 原生项目克隆
 

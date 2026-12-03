@@ -34,7 +34,7 @@ Claude Code 和 DSH 请按实际宿主的 Skill 发现机制安装本目录。�
 
 ## 本机CLI常用短流程
 
-新项目首选 `project-files/1` 本机接口，需要 Node.js 22+、Python 3.10+，当前写入限 macOS 本地 APFS。已有项目沿用自己的后端，不自动迁移。此入口是OS owner-attested本机协调，不是真实AI经理路由、宿主派发或工作台接管。
+新项目首选 `project-files/1` 本机接口，需要 Node.js 22+、Python 3.10+，当前写入限 macOS 本地 APFS。已有项目沿用自己的后端，不自动迁移。此入口以本机 OS 所有者身份协调。需要工作台时，先通过 `pm-server project capabilities` 检查 `workbench["project-files/1"]` 是否为 `read-only`，并在兼容的 Server 上用 `pm-server project request --repo <仓库>` 登记。仅要求立刻使用工作台且当前 Server 不支持原生账本时，新项目可选旧18列后端；已有原生任务继续用快照查询，待兼容的 Server 可用后直接接入。
 
 从本Skill目录运行实际发现入口：
 

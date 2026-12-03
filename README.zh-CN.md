@@ -37,7 +37,7 @@
 
 Server 能力须显式接入运行观察并配置通知后端。✅ 指已在用的经理主导工作流，不承诺完全无人值守或所有宿主版本组合；详见[完整平台矩阵](docs/platform-support.zh-CN.md)。
 
-**实验增量／待完善：**标记为 `0.1.0-rc.8` 的源码包含 Unreleased native CLI 工作。通用本机事务和 worker 交接与宿主集成分开；原生续行／传信、强宿主经理换代、原生工作台集成仍不可用；完整真实宿主无人值守交付仍未验证。见 [CLI 契约](docs/cli-contract.zh-CN.md)。
+**实验增量／待完善：**标记为 `0.1.0-rc.8` 的源码包含 Unreleased native CLI 工作。通用本机事务和 worker 交接与宿主集成分开；原生续行／传信及强宿主经理换代仍不可用；完整真实宿主无人值守交付仍未验证。见 [CLI 契约](docs/cli-contract.zh-CN.md)。
 
 ## 把工作中的发现留下来——开发中
 
@@ -75,7 +75,7 @@ $skill-installer 将 https://github.com/gordonzhy/pm-skill 仓库根目录的技
 
 [MIT License](LICENSE)
 
-独立启用的[确定性本地 CLI](docs/cli-contract.zh-CN.md)提供 schema 发现、本地 CSV 事务、一致快照与受限恢复，写入限受支持的 macOS 文件系统；该接口的宿主执行及工作台接入仍不可用。
+独立启用的[确定性本地 CLI](docs/cli-contract.zh-CN.md)提供 schema 发现、本地 CSV 事务、一致快照与受限恢复，写入限受支持的 macOS 文件系统。兼容的 PM Server 可只读展示原生快照，登记前用 `pm-server project capabilities` 核对支持情况。
 
 ### 验证分层
 
