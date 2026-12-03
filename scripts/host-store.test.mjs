@@ -5,12 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { connectHostBridge } from './core/host-bridge.mjs';
 import { execute, result, errorResult, digest } from './core/engine.mjs';
-import { executeFiles, emptyRevision } from './core/file-store.mjs';
+import { executeFiles, emptyRevision, FileStore } from './core/file-store.mjs';
 import { executeHostFiles, HostStore } from './core/host-store.mjs';
 import { hostReadset } from './core/host-domain.mjs';
 import { HostMonitor } from './core/host-monitor.mjs';
 import { VERSION } from './core/contracts.mjs';
-import { rawHash } from './core/file-model.mjs';
+import { parseModel, rawHash } from './core/file-model.mjs';
 
 // Protocol peer and model turns below are synthetic. FileStore writes and validator
 // child processes are real; no assertion in this suite is evidence of a real AI host.
@@ -147,7 +147,21 @@ test('host profile uses shared real file transactions; weak owner cannot enter i
   } finally { await f.cleanup(); }
 });
 
-test('synthetic full state journey keeps start, delivery, review, manager pass and atomic close separate', { skip: process.platform !== 'darwin' }, async () => {
+async function publishHistoricalPhase(f, phase) {
+  const store = new FileStore(f.repo, { state: f.state });
+  await store.begin();
+  try {
+    const before = await store.source();
+    const model = parseModel(before);
+    model.rows[0].phase = phase;
+    const prepared = await store.prepare(before, store.afterFiles(before, model), { kind: 'historical-test-fixture' });
+    return await store.finish([prepared]);
+  } finally {
+    await store.end();
+  }
+}
+
+test('a recorded pass can wait for closeout, including across historical publications', { skip: process.platform !== 'darwin' }, async () => {
   const f = await fixture();
   try {
     const { selection, receipt } = await setup(f);
@@ -172,13 +186,34 @@ test('synthetic full state journey keeps start, delivery, review, manager pass a
     assert.equal((await f.snapshot()).data.model.rows[0].phase, 'reviewing');
     await fs.writeFile(path.join(f.repo, 'out/result.txt'), bytes);
     await f.call('acceptance decide', { candidate: 'candidate-a', role: 'local-manager', decision: 'pass', reports: ['report-a'], criteria: ['criterion-a'] });
-    q = await f.snapshot(); assert.equal(q.data.model.rows[0].phase, 'accepted');
+    q = await f.snapshot(); assert.equal(q.data.model.rows[0].phase, 'reviewing');
     const decision = q.data.model.rows[0].decision_id;
+    assert.equal(q.data.model.tasks[0].decisions.find(entry => entry.id === decision).result, 'pass');
+    await assert.rejects(f.call('acceptance decide', { candidate: 'candidate-a', role: 'local-manager', decision: 'pass', reports: ['report-a'], criteria: ['criterion-a'] }), { code: 'INVARIANT_VIOLATION' });
     await assert.rejects(f.call('work close', { work: 'ATLAS-01', decision_or_reason: decision, impact: [] }), { code: 'INVARIANT_VIOLATION' });
+    const historical = await publishHistoricalPhase(f, 'accepted');
+    const csv = path.join(f.repo, 'TASKS.csv');
+    const historicalBytes = await fs.readFile(csv, 'utf8');
+    q = await f.snapshot();
+    assert.equal(q.data.model.rows[0].phase, 'reviewing');
+    assert.equal(q.data.model.rows[0].decision_id, decision);
+    assert.equal(q.source_revision, historical.source_revision);
+    assert.match(historicalBytes, /,"accepted",/);
+    assert.equal(await fs.readFile(csv, 'utf8'), historicalBytes);
     await f.end(state.lanes[0].route.opaque_id, state.lanes[0].route);
     await f.call('work close', { work: 'ATLAS-01', decision_or_reason: decision, impact: [] });
-    q = await f.snapshot(); assert.equal(q.data.model.rows[0].phase, 'closed');
+    q = await f.snapshot(); assert.equal(q.data.model.rows[0].phase, 'completed');
     assert.equal(q.data.model.tasks[0].obligations.find(o => o.template === 'close-or-explain').lifecycle, 'satisfied');
+    const cancel = { work: 'ATLAS-01', resolver: 'manager-a', next: 'Synthetic terminal check', protection_refs: [], proof: 'host-origin' };
+    await assert.rejects(f.call('work cancel', cancel), { code: 'INVARIANT_VIOLATION' });
+    assert.equal((await f.snapshot()).source_revision, q.source_revision);
+    const historicalCompletion = await publishHistoricalPhase(f, 'closed');
+    q = await f.snapshot();
+    assert.equal(q.data.model.rows[0].phase, 'completed');
+    assert.equal(q.data.model.rows[0].decision_id, decision);
+    assert.equal(q.source_revision, historicalCompletion.source_revision);
+    assert.match(await fs.readFile(csv, 'utf8'), /,"closed",/);
+    await assert.rejects(f.call('work cancel', cancel), { code: 'INVARIANT_VIOLATION' });
     assert.deepEqual((await f.host()).mutations, ['thread/start', 'turn/start']);
   } finally { await f.cleanup(); }
 });
@@ -289,12 +324,11 @@ test('synthetic lost callback is rebuilt by a real restarted evaluator; transpor
     const report = { id: 'report-after-alert', candidate_digest: candidate.digest, scope_revision: 1, reviewer: 'reviewer-a', history_inherited: false,
       access_mode: 'prompt-only', actual_inputs: ['candidate-a'], coverage: [{ criterion: 'criterion-a', layer: 'synthetic', result: 'pass', evidence: ['evidence-a'] }], open_issues: [] };
     await f.call('review submit', { work: 'ATLAS-01', report, limitations: ['Synthetic peer only'] }, 'reviewer-route');
-    await f.call('acceptance decide', { candidate: 'candidate-a', role: 'local-manager', decision: 'pass', reports: [report.id], criteria: ['criterion-a'] });
     q = await f.snapshot(); const route = q.data.model.tasks[0].execution.lanes[0].route;
     await f.end(worker, route);
-    await f.call('work close', { work: 'ATLAS-01', decision_or_reason: q.data.model.rows[0].decision_id, impact: [] });
+    await f.call('acceptance decide', { candidate: 'candidate-a', role: 'local-manager', decision: 'pass', reports: [report.id], criteria: ['criterion-a'] });
     const closed = await monitor.cycle(); assert.equal(closed.roots, 0); assert.equal(closed.attempted, 0);
-    q = await f.snapshot(); assert.equal(q.data.model.rows[0].phase, 'closed');
+    q = await f.snapshot(); assert.equal(q.data.model.rows[0].phase, 'completed');
     assert(q.data.model.tasks[0].execution.attention.every(a => ['superseded', 'suppressed'].includes(a.state)));
     assert.deepEqual((await f.host()).mutations, mutations);
   } finally { monitor?.stopWorker(); await f.cleanup(); }

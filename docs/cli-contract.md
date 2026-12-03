@@ -24,6 +24,12 @@ The adapter verifies the process's OS user against the directory owner and priva
 
 The Node writer retains the same open lock descriptor inherited by its locking helper until all writes finish; helper termination alone cannot release the writer’s lock. The permanent lock and bootstrap binding live under the current user's local state directory, outside the checkout. Do not delete them to clear contention. A changed or missing pinned identity blocks further use. No force or assume-authorized option exists.
 
+## Task completion
+
+The authenticated manager records the current candidate's review decision with `acceptance decide` or `flow accept`. A passing decision immediately marks the task `completed` if execution and handoffs have settled and no closeout conditions remain. Otherwise the task stays `reviewing` with the decision and its remaining closeout obligation recorded. Once those conditions are met, `work close` with the current passing decision completes the task. Only `completed` satisfies native dependencies. `cancelled` records a separate terminal outcome.
+
+Existing `project-files/1` ledgers remain readable. Private snapshots interpret historical `accepted` as `reviewing`, preserving the original passing decision, and `closed` as `completed`. Reading a snapshot leaves the ledger files and audit history intact. For workbench use, pair this Skill with a PM Server version that supports `completed`.
+
 ## One local command
 
 For example, a synthetic create request is:

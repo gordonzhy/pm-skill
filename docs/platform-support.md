@@ -26,7 +26,8 @@ PM Server features require the service, runtime observation and an explicitly co
 The current source label `0.1.0-rc.8` includes **Unreleased** native CLI additions; older downloads may differ. Check the selected commit, [changelog](../CHANGELOG.md) and runtime capability output. These additions are separate from the verified workflow above:
 
 - **Local tools implemented:** shared local CSV transactions, consistent snapshots, bounded recovery and explicit worker publish/pull [3][5]. This is one implementation, not three host integrations. Writes support macOS local APFS, Node.js 22+ and Python 3.10+, using OS owner attestation rather than authenticated AI identity. Unsupported platforms, linked worktrees and Git index layouts are rejected.
-- **Native capabilities not provided:** `dispatch continue`, `dispatch message`, strong-host manager handover, cross-project handoff/inbox and native workbench integration [4][7]. This does not remove manager-led continuation or the existing Server workbench.
+- **Read-only Workbench:** a compatible PM Server reads published `project-files/1` snapshots. Check `pm-server project capabilities` before registering.
+- **Native capabilities not provided:** `dispatch continue`, `dispatch message`, strong-host manager handover and cross-project handoff/inbox [4][7].
 - **Still unverified:** complete authenticated native-host delivery, ordinary application visibility/recovery and fully unattended operation [4][7]. Shared local tests and synthetic peers do not establish these results.
 
 ## Scope and references

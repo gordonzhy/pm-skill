@@ -26,7 +26,8 @@ PM Server 能力须服务运行、接入运行观察并显式配置通知后端�
 当前源码标记 `0.1.0-rc.8` 包含 **Unreleased** native CLI 增量，下载的旧分发物可能不同；使用前核对所选提交、[变更记录](../CHANGELOG.zh-CN.md)和实际能力输出。这些增量与上方已验证工作流分开：
 
 - **本机工具已实现：**通用本机 CSV 事务、一致快照、受限恢复及显式 worker 发布／拉取 [3][5]。这是一套实现，不是三平台宿主集成；写入支持 macOS 本地 APFS、Node.js 22+、Python 3.10+，采用 OS owner 自证而非已认证 AI 身份。不支持的平台、linked worktree 和 Git index 布局会拒绝。
-- **原生能力未提供：**`dispatch continue`、`dispatch message`、强宿主经理换代、跨项目 handoff/inbox、原生工作台集成 [4][7]。这不否定经理主导的接续或现有 Server 工作台可用。
+- **只读工作台：**兼容的 PM Server 可读取已发布的 `project-files/1` 快照。登记前用 `pm-server project capabilities` 检查。
+- **原生能力未提供：**`dispatch continue`、`dispatch message`、强宿主经理换代和跨项目 handoff/inbox [4][7]。
 - **仍未验证：**完整已认证原生宿主交付、普通应用内可见／恢复和完全无人值守运行 [4][7]；通用本机测试及合成对端不能证明这些结果。
 
 ## 适用范围与引用

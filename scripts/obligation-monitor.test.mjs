@@ -29,7 +29,7 @@ const evaluate = (model, generation = 1) => evaluateObligations(model, { snapsho
 test('full obligation scan includes project responsibility and nonexecuting work', () => {
   const model = modelFixture();
   model.project.project_obligations.push({ ...model.tasks[0].obligations[0], id: 'project-obligation' });
-  for (const phase of ['planned', 'reviewing', 'accepted', 'closed']) {
+  for (const phase of ['planned', 'reviewing', 'completed']) {
     model.rows[0].phase = phase;
     assert.equal(evaluate(model).roots.length, 2);
   }

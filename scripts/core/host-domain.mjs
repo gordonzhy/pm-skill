@@ -1,7 +1,7 @@
 // Host-profile domain transitions. This is not a host adapter or an execution permit.
 // The file adapter must persist these transitions with the shared transaction engine;
 // a trusted runner supplies independently verified host/validator evidence.
-import { DEFINITIONS, VERSION, validate, fail } from './contracts.mjs';
+import { DEFINITIONS, VERSION, validate, fail, taskPhase } from './contracts.mjs';
 import { digest, validateDomain, compareReadset, verifySelfTransition, result } from './engine.mjs';
 import { authorize, reduceLocal, newId, receiptFor } from './file-model.mjs';
 import { verifyHostIdentity } from './host-bridge.mjs';
@@ -11,6 +11,10 @@ export const emptyHostState = () => ({ lanes: [], selections: [], effects: [], p
   validations: [], self_transitions: [], receipts: [], attention: [], observations: [] });
 const localIntents = new Set(['work create', 'work amend', 'work dependencies', 'grant record', 'work commit-start', 'audit record']);
 const current = (task, row) => task.dispatches.find(d => d.id === row.dispatch_id);
+const currentPassingDecision = (task,row) => {
+  const candidate=task.candidates.find(c=>c.id===row.candidate_id);
+  return candidate&&task.decisions.find(d=>d.id===row.decision_id&&d.result==='pass'&&d.scope_revision===row.scope_revision&&d.candidate_digest===candidate.digest);
+};
 const check = (value = 'unknown', source = null, at = null) => ({ value, ...(source ? { source, checked_at: at } : {}) });
 const eventTime = now => new Date(now).toISOString();
 const routeFor = identity => ({ host: 'codex', instance: identity.host_instance, opaque_id: identity.thread_id,
@@ -74,12 +78,8 @@ export function validateHostDomain(model) {
       const candidate = task.candidates.find(c => c.id === row.candidate_id);
       if (candidate.digest !== digest(candidate.manifest)) fail('INVARIANT_VIOLATION');
     }
-    if (['reviewing', 'accepted', 'closed'].includes(row.phase) && !row.candidate_id) fail('INVARIANT_VIOLATION');
-    if (['accepted', 'closed'].includes(row.phase)) {
-      const decision = task.decisions.find(d => d.id === row.decision_id);
-      if (!decision || decision.result !== 'pass' || decision.scope_revision !== row.scope_revision ||
-          decision.candidate_digest !== task.candidates.find(c => c.id === row.candidate_id)?.digest) fail('INVARIANT_VIOLATION');
-    }
+    if (['reviewing','completed'].includes(taskPhase(row.phase)) && !row.candidate_id) fail('INVARIANT_VIOLATION');
+    if ((row.phase==='accepted'||taskPhase(row.phase)==='completed')&&!currentPassingDecision(task,row)) fail('INVARIANT_VIOLATION');
   }
   return model;
 }
@@ -209,7 +209,7 @@ export function reduceHost(model, request, { identity, operationId, runEpoch, no
   const requireReady = action => {
     grantFor(action);
     if (!task.commitments.some(c => c.id === row.commitment_id && c.state === 'live' && c.scope_revision === row.scope_revision) ||
-        !row.dependencies.every(id => model.rows.find(r => r.id === id)?.phase === 'closed')) fail('INVARIANT_VIOLATION');
+        !row.dependencies.every(id => taskPhase(model.rows.find(r => r.id === id)?.phase) === 'completed')) fail('INVARIANT_VIOLATION');
   };
   const addObligation = (template, basis, predicate, responsible = project.manager_binding.principal, born = now) => {
     const known = task.obligations.find(o => o.template === template && o.derivation_key === basis && o.scope_revision === row.scope_revision);
@@ -235,10 +235,26 @@ export function reduceHost(model, request, { identity, operationId, runEpoch, no
     state.payloads.push(payload); state.effects.push(effect); if (dispatch) dispatch.effect_refs.push(effect.id);
     return effect;
   };
-  const getLane = dispatch => {
+  const currentLane = dispatch => {
     const lane = state.lanes.find(l => l.id === dispatch?.lane_ref);
-    if (!dispatch || !lane || dispatch.scope_revision !== row.scope_revision || dispatch.manager_epoch !== project.manager_binding.epoch) fail('ROLE_STALE');
+    if (!lane || dispatch.scope_revision !== row.scope_revision || dispatch.manager_epoch !== project.manager_binding.epoch) return null;
     return lane;
+  };
+  const getLane = dispatch => currentLane(dispatch)||fail('ROLE_STALE');
+  const completionBlock = () => {
+    if (row.control!=='enabled'||row.batch_id||task.blockers.length||
+        state.effects.some(e=>['ready','claimed','accepted','unknown'].includes(e.state)&&e.blocking_class!=='passive')||
+        task.obligations.some(o=>['active','waiting'].includes(o.lifecycle)&&o.template!=='close-or-explain')||
+        project.worker_control?.dispatches.some(d=>d.work===row.id&&(d.commitments.some(c=>c.status==='open')||d.pending.some(p=>p.state==='pending')))) return 'INVARIANT_VIOLATION';
+    const dispatch=current(task,row);
+    if (!dispatch) return null;
+    const lane=currentLane(dispatch);
+    if (!lane) return 'ROLE_STALE';
+    return lane.running.value===true?'FENCE_INVALID':null;
+  };
+  const completeWork = () => {
+    row.phase='completed';satisfy('close-or-explain',operationId);
+    for(const commitment of task.commitments)if(commitment.state==='live')commitment.state='fulfilled';
   };
   if (command === 'lane select') {
     requireReady('host.prepare');
@@ -386,7 +402,7 @@ export function reduceHost(model, request, { identity, operationId, runEpoch, no
     task.reports.push(report); evidence.push(report.id);
   } else if (command === 'acceptance decide' || command === 'flow accept') {
     const candidate = task.candidates.find(c => c.id === row.candidate_id), reports = task.reports.filter(r => input.reports.includes(r.id));
-    if (!candidate || candidate.id !== input.candidate || row.phase !== 'reviewing' || input.role !== 'local-manager' ||
+    if (!candidate || candidate.id !== input.candidate || taskPhase(row.phase) !== 'reviewing' || currentPassingDecision(task,row) || input.role !== 'local-manager' ||
         reports.length !== input.reports.length || !reports.length || digest([...input.criteria].sort()) !== digest([...task.scope.criteria].sort()) ||
         reports.some(r => r.candidate_digest !== candidate.digest || r.scope_revision !== row.scope_revision)) fail('INVARIANT_VIOLATION');
     const criteriaMissing = task.scope.criteria.some(criterion =>
@@ -399,18 +415,18 @@ export function reduceHost(model, request, { identity, operationId, runEpoch, no
       criterion_refs: input.criteria, reason: 'Explicit authenticated manager decision', handoff_refs: [] };
     task.decisions.push(decision); row.decision_id = decision.id; evidence.push(decision.id);
     satisfy('review-response', decision.id, candidate.id); satisfy('review-decision', decision.id, candidate.id);
-    if (input.decision === 'pass') { row.phase = 'accepted'; addObligation('close-or-explain', decision.id, 'closed'); }
+    if (input.decision === 'pass') {
+      if (completionBlock()) addObligation('close-or-explain', decision.id, 'completed');
+      else completeWork();
+    }
     else if (input.decision === 'return') row.phase = 'executing';
     else task.blockers.push({ id: newId(), resolver: identity.actor, predicate: 'manager-resolution', next_due: eventTime(now + project.policy.response_window_seconds * 1000) });
   } else if (command === 'work close') {
-    const decision = task.decisions.find(d => d.id === row.decision_id), dispatch = current(task, row);
-    if (row.phase !== 'accepted' || row.control !== 'enabled' || task.blockers.length || !decision || decision.result !== 'pass' ||
-        input.decision_or_reason !== decision.id || input.batch || row.batch_id ||
-        state.effects.some(e => ['ready', 'claimed', 'accepted', 'unknown'].includes(e.state) && e.blocking_class !== 'passive') ||
-        task.obligations.some(o => ['active', 'waiting'].includes(o.lifecycle) && o.template !== 'close-or-explain')) fail('INVARIANT_VIOLATION');
-    if (dispatch && getLane(dispatch).running.value === true) fail('FENCE_INVALID');
-    row.phase = 'closed'; satisfy('close-or-explain', operationId);
-    for (const c of task.commitments) if (c.state === 'live') c.state = 'fulfilled';
+    const decision=currentPassingDecision(task,row);
+    if (taskPhase(row.phase)!=='reviewing'||!decision||input.decision_or_reason!==decision.id||input.batch) fail('INVARIANT_VIOLATION');
+    const blocked=completionBlock();
+    if(blocked)fail(blocked);
+    completeWork();evidence.push(decision.id);
   } else if(command==='attention channel-dispose'){
     const attention=state.attention.find(a=>a.id===input.subject);
     if(!attention||attention.role!=='owner'||identity.role!=='owner'||attention.target!==identity.thread_id||project.owner_channel?.principal!==identity.actor||!input.reason.trim())fail('AUTH_DENIED');
@@ -440,6 +456,7 @@ export function reduceHost(model, request, { identity, operationId, runEpoch, no
   } else fail('CAPABILITY_UNAVAILABLE');
   row.row_version++; row.updated_at = at;
   task.audit.push(hostAudit(request, operationId, identity, row.id, command.replaceAll(' ', '-'), evidence, now));
+  if (row.phase==='completed'&&['acceptance decide','flow accept','work close'].includes(command))task.audit.at(-1).payload.push({field:'task-phase',value:'completed'});
   if(['effect claim','effect refresh-fence'].includes(command)){
     const effect=state.effects.find(e=>e.id===input.effect), oldTask=beforeModel.tasks.find(t=>t.work_id===task.work_id), oldRow=beforeModel.rows.find(r=>r.id===row.id);
     const oldEffect=oldTask.execution.effects.find(e=>e.id===effect.id), validation=state.validations.find(v=>v.id===input.receipt_or_lookup);

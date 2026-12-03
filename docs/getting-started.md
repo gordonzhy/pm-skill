@@ -36,6 +36,8 @@ For Claude Code and DSH, use the actual host's Skill discovery mechanism. See `r
 
 For a new project, start with the `project-files/1` local interface. It requires Node.js 22+ and Python 3.10+; writes currently support macOS local APFS. Keep an existing project's backend. This is OS owner-attested local coordination, with no automatic host dispatch, real AI manager binding or workbench connection.
 
+For manager-led dispatch and completion, check that the host can establish and activate a native binding. The standard local CLI and read-only Workbench do not supply that capability. If the host cannot provide it, a new project can use the legacy CSV workflow. Keep the backend for existing projects.
+
 Run discovery from the Skill directory:
 
 ```sh

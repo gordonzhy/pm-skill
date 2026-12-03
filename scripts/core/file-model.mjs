@@ -1,6 +1,6 @@
 // The on-disk .yaml documents use the strict JSON subset of YAML 1.2.
 import { randomUUID, createHash } from 'node:crypto';
-import { DEFINITIONS, validate, fail } from './contracts.mjs';
+import { DEFINITIONS, validate, fail, taskPhase } from './contracts.mjs';
 import { parseJSON, validateDomain, digest, inputDigest, result } from './engine.mjs';
 import { verifyHostIdentity } from './host-bridge.mjs';
 import { findCommand } from './registry.mjs';
@@ -150,7 +150,7 @@ export function reduceLocal(model,request,operationId,hostIdentity=null) {
     model.rows.push({id:input.work,row_version:1,phase:'planned',control:'enabled',scope_revision:1,title:input.label,detail_path:`work-items/${input.work}.yaml`,dependencies:input.deps,commitment_id:null,dispatch_id:null,candidate_id:null,decision_id:null,batch_id:null,write_owner:actor,updated_at:new Date().toISOString()});
     model.tasks.push({schema_major:'1',project_id:project.project_id,work_id:input.work,scope:input.scope,grant_refs:[],blockers:[],commitments:[],dispatches:[],candidates:[],reports:[],decisions:[],obligations:[],audit:[audit(input.work)]});
   }else if(command==='work amend'||command==='work dependencies') {
-    if(['closed','cancelled','executing','reviewing','accepted'].includes(row.phase)||row.commitment_id)fail('INVARIANT_VIOLATION');
+    if(['completed','cancelled','executing','reviewing'].includes(taskPhase(row.phase))||row.commitment_id)fail('INVARIANT_VIOLATION');
     if(command==='work amend'){task.scope=input.scope;if(input.label)row.title=input.label;row.scope_revision++;}
     else row.dependencies=input.deps;
     task.audit.push(audit(row.id));bump();
@@ -168,7 +168,7 @@ export function reduceLocal(model,request,operationId,hostIdentity=null) {
     const a=audit(row.id),id=newId();row.commitment_id=id;
     task.grant_refs=[...new Set([...task.grant_refs,...grants.map(g=>g.id)])];
     task.commitments.push({id,work_id:row.id,scope_revision:row.scope_revision,responsible:input.responsible,grant_refs:grants.map(g=>g.id),policy_ref:input.policy,state:'live',origin_event:a.event_id});
-    const ready=row.dependencies.every(dep=>model.rows.find(r=>r.id===dep)?.phase==='closed');
+    const ready=row.dependencies.every(dep=>taskPhase(model.rows.find(r=>r.id===dep)?.phase)==='completed');
     task.obligations.push({id:newId(),template:'start-by',template_version:'1',derivation_key:id,work_or_handoff_ref:row.id,scope_revision:row.scope_revision,responsible:input.responsible,activation_predicate:'prepare-eligible',satisfaction_predicate:'start-confirmed',policy_ref:input.policy,obligation_revision:1,lifecycle:ready?'active':'waiting',basis_refs:[id],next:'prepare-lane',...(ready?{activated_at:a.at,due_at:new Date(Date.parse(a.at)+project.policy.response_window_seconds*1000).toISOString()}:{})});
     task.audit.push(a);bump();
   }else if(command==='audit record') {

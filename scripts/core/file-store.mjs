@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { openLock, identity, sameIdentity, regular, directory, stateRoot, safeRoot, lockFilename } from './file-platform.mjs';
-import { fail, ContractError, validate, DEFINITIONS } from './contracts.mjs';
+import { fail, ContractError, validate, DEFINITIONS, taskPhase } from './contracts.mjs';
 import { digest, parseJSON, result, validateRequest, validateResult } from './engine.mjs';
 import { rawHash, jsonBytes, csvRead, parseModel, modelFiles, initialize, authorize, findReplay, reduceLocal, mergeProtection, receiptFor, newId, validateLocalModel, assertTitleMerge, adopt, projectReceipt } from './file-model.mjs';
 import { indexPlan, ownIndexLock, publishIndex, gitRun, parseIndex, guardGitDirectory } from './git-index.mjs';
@@ -468,7 +468,7 @@ export class FileStore {
           executionActivationRequired=false;
         }catch{activationWarning=true;}
       }
-      const data=request.projection==='private-local'?{projection:'private-local',runtime:{checkout_origin:this.pin.checkout_origin??'initialized',execution_activation_required:executionActivationRequired},model,effective_protection_overlay:events.map(e=>({seq:e.seq,command:e.request.command,work:e.request.input.work??null,work_ids:e.request.input.grant?.work_ids??[e.request.input.work],grant_ref:e.request.input.grant?.id??null,merged:e.seq<=pub.protection_seq,deny:true}))}:{projection:'summary',object_refs:model.rows.map((_,i)=>`work-${i+1}`)};
+      const data=request.projection==='private-local'?{projection:'private-local',runtime:{checkout_origin:this.pin.checkout_origin??'initialized',execution_activation_required:executionActivationRequired},model:{...model,rows:model.rows.map(row=>({...row,phase:taskPhase(row.phase)}))},effective_protection_overlay:events.map(e=>({seq:e.seq,command:e.request.command,work:e.request.input.work??null,work_ids:e.request.input.grant?.work_ids??[e.request.input.work],grant_ref:e.request.input.grant?.id??null,merged:e.seq<=pub.protection_seq,deny:true}))}:{projection:'summary',object_refs:model.rows.map((_,i)=>`work-${i+1}`)};
       if(['worker claim inspect','worker handoff inspect'].includes(request.query)&&request.projection==='private-local'){if(stale)fail('RECOVERY_REQUIRED');data.worker_view=request.query==='worker claim inspect'?{claim:workerClaim(model,request.input.dispatch,{now:this.workerClock()})}:{dispatch:workerDispatch(model,request.input.dispatch)};}
       if(request.query==='monitor evaluate'){
         if(stale)fail('RECOVERY_REQUIRED');
@@ -531,7 +531,9 @@ export class FileStore {
           if(!grant||digest(grant)!==digest(request.input.grant)||!request.input.evidence.length)fail('AUTH_DENIED');
           event={grant_digest:digest(grant)};
         }else {
-          if(!model.rows.some(r=>r.id===request.input.work)||request.input.proof!==(this.hostIdentity?'host-origin':'local-owner'))fail('AUTH_DENIED');
+          const row=model.rows.find(r=>r.id===request.input.work);
+          if(!row||request.input.proof!==(this.hostIdentity?'host-origin':'local-owner'))fail('AUTH_DENIED');
+          if(request.command==='work cancel'&&taskPhase(row.phase)==='completed')fail('INVARIANT_VIOLATION');
           event={};
         }
         if(this.captureProtectionInventory)event={...event,...await this.captureProtectionInventory(model,request)};

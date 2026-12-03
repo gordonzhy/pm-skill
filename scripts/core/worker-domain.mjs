@@ -1,7 +1,7 @@
 // Worker delivery control lives in the project's existing transactional source.
 // Envelopes are self-reports, never grants, host identities or business decisions.
 import {digest,validateDomain} from './engine.mjs';
-import {fail,validate,DEFINITIONS} from './contracts.mjs';
+import {fail,validate,DEFINITIONS,taskPhase} from './contracts.mjs';
 import {evaluateObligations} from './obligation-monitor.mjs';
 import {newId,receiptFor} from './file-model.mjs';
 const time=value=>{const n=Date.parse(value);if(!Number.isFinite(n))fail('INVALID_INPUT');return n;};
@@ -11,7 +11,7 @@ function manager(d,authority){if(authority.actor!==d.manager||authority.role!=='
 export function workerClaim(model,id,{now=Date.now(),failed=false}={}){
  const d=workerDispatch(model,id),o=d.observation;
  const fresh=!failed&&!d.scan_errors.length&&!d.clock_uncertain&&o&&o.route===d.route&&o.turn===d.turn&&time(o.source_event_at)<=now&&now-time(o.source_event_at)<o.ttl_seconds*1000;
- return {sampled_at:new Date(now).toISOString(),business_phase:model.rows.find(r=>r.id===d.work)?.phase??'unknown',runtime: fresh?o.state:'unknown',running:!!fresh&&o.state==='active',source:fresh?o.source:null,source_event_at:o?.source_event_at??null,collected_at:o?.collected_at??null,route:d.route,turn:d.turn,assurance:o?.assurance??'unknown',unread:d.events.filter(e=>!e.seen_at).length,coverage:d.mode,automatic_wake:false,responsibilities:d.commitments.map(c=>({id:c.id,status:c.status,due:c.status==='open'&&!d.paused&&(time(c.next_due)<=Math.max(now,time(d.clock_at))),next_due:c.next_due,absolute_due:c.absolute_due,extension_count:c.extension_count,owner_state:c.owner_state,escalations:c.escalations})),reconcile_failed:failed||!!d.scan_errors.length,attention:workerAttention(model,d,now)};
+ return {sampled_at:new Date(now).toISOString(),business_phase:taskPhase(model.rows.find(r=>r.id===d.work)?.phase)??'unknown',runtime: fresh?o.state:'unknown',running:!!fresh&&o.state==='active',source:fresh?o.source:null,source_event_at:o?.source_event_at??null,collected_at:o?.collected_at??null,route:d.route,turn:d.turn,assurance:o?.assurance??'unknown',unread:d.events.filter(e=>!e.seen_at).length,coverage:d.mode,automatic_wake:false,responsibilities:d.commitments.map(c=>({id:c.id,status:c.status,due:c.status==='open'&&!d.paused&&(time(c.next_due)<=Math.max(now,time(d.clock_at))),next_due:c.next_due,absolute_due:c.absolute_due,extension_count:c.extension_count,owner_state:c.owner_state,escalations:c.escalations})),reconcile_failed:failed||!!d.scan_errors.length,attention:workerAttention(model,d,now)};
 }
 // Reuse the existing obligation evaluator and Attention contract as a read-only
 // projection. Dispatch budgets remain in one transactional source; no second alert ledger.

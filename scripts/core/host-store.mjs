@@ -13,7 +13,7 @@ import { consumeAdapterEvidence, inspectAdapterEvidence, issueExecutionPermit, i
 import { parseExecutionInventory } from './execution-inventory.mjs';
 import { consumeHostObservation } from './host-observation.mjs';
 import { digest, parseJSON, result, validateResult, validateRequest } from './engine.mjs';
-import { VERSION, ContractError, fail } from './contracts.mjs';
+import { VERSION, ContractError, fail, taskPhase } from './contracts.mjs';
 
 const sourceRevision = files => digest(files.map(({ path, exists, mode, digest }) => ({ path, exists, mode, digest })).sort((a, b) => a.path.localeCompare(b.path)));
 const protections = new Set(['work pause', 'work cancel', 'grant revoke']);
@@ -162,7 +162,6 @@ export class HostStore extends FileStore {
       if (request.command === 'project reconcile') return result('NO_CHANGE', 'reconcile', { source_revision: pub.source_revision, generation: pub.generation });
       if (request.command === 'monitor refresh' && request.input.snapshot !== pub.snapshot) fail('VERSION_CONFLICT');
       if(request.command==='monitor refresh')this.assertClock();
-      if(request.command==='work close'&&model.project.worker_control?.dispatches.some(d=>d.work===request.input.work&&(d.commitments.some(c=>c.status==='open')||d.pending.some(p=>p.state==='pending'))))fail('INVARIANT_VIOLATION');
       if (['effect claim','effect refresh-fence'].includes(request.command)){
         const effect=model.tasks.flatMap(t=>t.execution.effects).find(e=>e.id===request.input.effect);
         if(effect?.kind!=='host.stop')this.assertClock();
@@ -275,7 +274,7 @@ export class HostStore extends FileStore {
       }else{
         this.assertClock();hostGrantRefs(model,row,effect.kind,effect.grant_refs,this.clock.wall());
       }
-      if(row.candidate_id&&['reviewing','accepted'].includes(row.phase))await this.verifyCandidate(model,{input:{work:row.id,candidate:task.candidates.find(c=>c.id===row.candidate_id)}});
+      if(row.candidate_id&&taskPhase(row.phase)==='reviewing')await this.verifyCandidate(model,{input:{work:row.id,candidate:task.candidates.find(c=>c.id===row.candidate_id)}});
       const latestTurn=task.execution.receipts.filter(r=>r.target===effect.target&&r.turn).at(-1)?.turn;
       const facts={project_id:model.project.project_id,repo:this.root,host_instance:activation.host_instance,connection:bridge.capability.connection,
         work_id:row.id,effect_id:effect.id,claim_id:effect.claim.id,kind:effect.kind,target:effect.target,payload_digest:effect.payload_digest,run_epoch:effect.run_epoch,

@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+- Record acceptance as a decision, complete tasks when closeout conditions are met, and consolidate manager state and write-back rules.
+
 - Guide ledger selection before initialization when a Workbench is required. Existing project-files/1 ledgers can connect to compatible PM Server versions read-only.
 
 - Add bounded hourly GitHub issue acknowledgement and a persistent maintainer queue for Actions failures and PR approval attention.

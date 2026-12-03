@@ -16,7 +16,11 @@
 
 请求结构和纯虚构示例见[英文参考](cli-contract.md)。写入包含 command/repo/project_id/actor_proof/idempotency_key/expected_revision/input；查询包含 query/repo/projection/snapshot_token/input。输入 JSON 上限 1 MiB、64 层，拒绝未知字段、重复键、原型键及不安全路径。`input validate` 和 `plan` 只验证结构/返回契约，不读取项目、不授予权限。
 
-已实现的本地动作包括创建、规划阶段范围/依赖修改、审计、owner-attested 授权记录及开工承诺。承诺自动写入关联义务与审计，不启动宿主。活动/已验/已关闭任务和已承诺范围的修改依赖尚未提供的能力，会被拒绝。暂停、取消、撤权先独立持久 deny；旧事务可判时自动续交，再追加保护后继，只发布最后受保护代。pending 明确区分保护已持久与业务文本待合入，不宣称远端已停止。
+已实现的本地动作包括创建、规划阶段范围/依赖修改、审计、owner-attested 授权记录及开工承诺。承诺自动写入关联义务与审计，不启动宿主。执行中、验收中或已完成的任务和已承诺范围的修改依赖尚未提供的能力，会被拒绝。暂停、取消、撤权先独立持久 deny；旧事务可判时自动续交，再追加保护后继，只发布最后受保护代。pending 明确区分保护已持久与业务文本待合入，不宣称远端已停止。
+
+经认证的经理通过 `acceptance decide` 或 `flow accept` 记录当前候选的验收决定。验收通过且执行和交接等收尾条件均已满足时，同一次发布把任务标为 `completed`（已完成）。还有收尾事项时，任务保持 `reviewing`（验收中），已通过的决定与剩余义务都保留。条件满足后，用当前通过决定执行 `work close` 即可完成。只有已完成才满足下游依赖，`cancelled`（已取消）是独立的终态。
+
+已有 `project-files/1` 账本可直接读取。私有快照把旧 `accepted` 解释为验收中，并保留原验收通过决定，把旧 `closed` 解释为已完成。读取不改写账本文件或审计历史。工作台应配套使用支持 `completed` 的 PM Server 版本。
 
 CSV 独占当前 phase/control/title/dependencies 等索引字段；任务文本保存 scope、对象正文、审计及义务；项目文本保存政策与授权。`.yaml` 文件使用严格 JSON 这一 YAML 1.2 子集，当前不接受通用 YAML 语法。模型不提交原始多文件 patch，也不手工依次同步文件。
 

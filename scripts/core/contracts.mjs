@@ -12,7 +12,9 @@ export const obj = (properties, required = Object.keys(properties)) => ({ type: 
 export const nullable = schema => ({ anyOf: [schema, { type: 'null' }] });
 export const ref = name => ({ $ref: `#/$defs/${name}` });
 export const path = { ...str, format: 'managed-path' };
-export const PHASE = en('proposed', 'planned', 'executing', 'reviewing', 'accepted', 'closed', 'cancelled');
+export const PHASE = en('proposed', 'planned', 'executing', 'reviewing', 'completed', 'cancelled');
+const STORED_PHASE = en(...PHASE.enum, 'accepted', 'closed');
+export const taskPhase = phase => phase === 'closed' ? 'completed' : phase === 'accepted' ? 'reviewing' : phase;
 export const CONTROL = en('enabled', 'paused', 'revoked');
 export const ROLE = en('owner', 'manager', 'executor', 'reviewer', 'host-bridge', 'monitor', 'effect-runner', 'reader');
 export const LAYER = en('spec-review', 'synthetic', 'isolated-cli', 'host', 'browser', 'installation', 'manager-decision', 'user-acceptance');
@@ -42,7 +44,7 @@ export const DEFINITIONS = {
   Lane: obj({id,form:en('independent-task-thread','internal-agent','independent-review-context'),route:ref('Route'),selection_ref:id,created:ref('Check'),route_valid:ref('Check'),visible:ref('Check'),running:ref('Check'),recoverable:ref('Check'),lifecycle:obj(Object.fromEntries(['read','resume','wake_idle','interrupt','survives_parent','callback_wake','ended','archived'].map(k=>[k,ref('Check')])))},['id','form','selection_ref','created','route_valid','visible','running','recoverable','lifecycle']),
   Event: obj({id,subject:id,kind:en('context-created','turn-started','message-delivered','stopped','channel-sent','artifact-written'),occurred_at:str,issuer:id,proof:id,raw_result_ref:id}),
   QueryResult: obj({project_id:id,schema_major:{const:'1'},source_revision:nullable(hash),generation:nullable(integer),snapshot:nullable(id),protection_seq:integer,stale:bool,recovery_required:bool,data:{anyOf:[obj({projection:{const:'summary'},object_refs:arr(id)}),obj({projection:{const:'private-local'},runtime:obj({checkout_origin:en('initialized','adopted'),execution_activation_required:bool}),model:ref('Domain'),effective_protection_overlay:arr(ref('ProtectionOverlay')),case:ref('CaseProjection'),operation:ref('OperationReceiptView'),pending_operation:ref('Result'),monitor:ref('MonitorView')},['projection','model','effective_protection_overlay'])]},warnings:arr(en('STALE_SNAPSHOT','RECOVERY_REQUIRED','CAPABILITY_UNAVAILABLE'))}),
-  TaskCSVRow: obj({ id, row_version: {type:'integer',minimum:1}, phase: PHASE, control: CONTROL, scope_revision: integer, title: str, detail_path: path, dependencies: arr(id), commitment_id: nullable(id), dispatch_id: nullable(id), candidate_id: nullable(id), decision_id: nullable(id), batch_id: nullable(id), write_owner: id, updated_at: str }),
+  TaskCSVRow: obj({ id, row_version: {type:'integer',minimum:1}, phase: STORED_PHASE, control: CONTROL, scope_revision: integer, title: str, detail_path: path, dependencies: arr(id), commitment_id: nullable(id), dispatch_id: nullable(id), candidate_id: nullable(id), decision_id: nullable(id), batch_id: nullable(id), write_owner: id, updated_at: str }),
   AuditEntry: obj({event_id:id,at:str,actor:id,type:id,subject:id,payload:arr(obj({field:id,value:str})),evidence:arr(id),corrects:id,operation_receipt:ref('OperationReceipt')}, ['event_id','at','actor','type','subject','payload','evidence']),
   OperationReceipt: obj({operation_id:id,idempotency_key:id,input_digest:hash,semantic_result:ref('Result')}),
   OperationReceiptView: obj({operation_id:id,idempotency_key:id,input_digest:hash,semantic_result:ref('Result'),recorded_result:ref('Result'),resolutions:arr(obj({operation_id:id,case_id:id,disposition:en('superseded','completed-by-resolution')}))},['operation_id','idempotency_key','input_digest','semantic_result']),
@@ -60,7 +62,8 @@ DEFINITIONS.ProjectText.properties.owner_channel=ref('ManagerBinding');
 DEFINITIONS.HostState=obj({lanes:arr(ref('Lane')),selections:arr(ref('Selection')),effects:arr(ref('Effect')),payloads:arr(ref('HostPayload')),validations:arr(ref('ValidationReceipt')),self_transitions:arr(ref('SelfTransitionProof')),receipts:arr(ref('Receipt')),attention:arr(ref('Attention')),observations:arr(ref('Observation'))});
 DEFINITIONS.TaskText.properties.execution=ref('HostState');
 DEFINITIONS.Scope.properties.required_layers=arr(LAYER);
-DEFINITIONS.Domain=obj({project:ref('ProjectText'),rows:arr(ref('TaskCSVRow')),tasks:arr(ref('TaskText'))});
+DEFINITIONS.TaskSnapshotRow=obj({...DEFINITIONS.TaskCSVRow.properties,phase:PHASE});
+DEFINITIONS.Domain=obj({project:ref('ProjectText'),rows:arr(ref('TaskSnapshotRow')),tasks:arr(ref('TaskText'))});
 DEFINITIONS.ProtectionOverlay=obj({seq:integer,command:str,work:nullable(id),work_ids:arr(id),grant_ref:nullable(id),merged:bool,deny:{const:true}});
 DEFINITIONS.CaseProjection=obj({id,case_digest:hash,reason:id,current:bool,current_revision:hash,transactions:arr(id),allowed_decisions:arr(en('retain-validated-current','complete-recorded-intent','adopt-authorized-structured-change')),affected_paths:arr(obj({path:str,before:nullable(hash),after:nullable(hash),current:nullable(hash)})),work_id:id,title_values:arr(str),stage_digests:arr(hash)},['id','case_digest','reason','current','current_revision','transactions','allowed_decisions','affected_paths']);
 // Local worker handoffs are distinct from cross-project handoffs.
